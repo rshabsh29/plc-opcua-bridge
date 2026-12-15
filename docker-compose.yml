@@ -1,0 +1,63 @@
+# InfluxDB + Grafana for the bridge.
+#   cp .env.example .env   (set real secrets)
+#   docker compose up -d                      -> InfluxDB :8086, Grafana :3000
+#   docker compose --profile bridge up -d     -> also run the bridge in a container
+#   docker compose --profile sim up -d        -> plus the simulated PLC, for a demo without hardware
+
+services:
+  influxdb:
+    image: influxdb:2.7
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_ADMIN_PASSWORD:?set INFLUX_ADMIN_PASSWORD in .env}
+      DOCKER_INFLUXDB_INIT_ORG: plant
+      DOCKER_INFLUXDB_INIT_BUCKET: plc
+      DOCKER_INFLUXDB_INIT_RETENTION: ${INFLUX_RETENTION:-30d}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:?set INFLUX_TOKEN in .env}
+    volumes:
+      - influx-data:/var/lib/influxdb2
+
+  grafana:
+    image: grafana/grafana-oss:11.3.0
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/plc-overview.json
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - influxdb
+
+  # Host networking lets the container reach the PLC at localhost:4843 on the IPC.
+  bridge:
+    profiles: ["bridge"]
+    build: .
+    restart: unless-stopped
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - ./certs:/app/certs
+    depends_on:
+      - influxdb
+
+  simulator:
+    profiles: ["sim"]
+    build: .
+    restart: unless-stopped
+    ports:
+      - "4840:4840"
+    entrypoint: ["plc-bridge-sim", "--endpoint", "opc.tcp://0.0.0.0:4840"]
+
+volumes:
+  influx-data:
+  grafana-data:

@@ -1,0 +1,45 @@
+# Copy to config.yaml and adjust. ${VAR} and ${VAR:-default} are read from the environment.
+machine: ${MACHINE_NAME:-ipc1}          # stored as the 'machine' tag in InfluxDB
+
+opcua:
+  # CODESYS Control for Linux SL. The port is NetworkPort in [CmpOPCUAServer] of
+  # /etc/codesyscontrol/CODESYSControl_User.cfg (default 4840).
+  endpoint: opc.tcp://localhost:4843
+
+  # Needed when user management is enabled on the PLC (recommended).
+  username: ${OPCUA_USER:-}
+  password: ${OPCUA_PASSWORD:-}
+
+  # Must match SECURITY.CommunicationMode on the runtime.
+  # SIGNED_AND_ENCRYPTED -> Basic256Sha256 + SignAndEncrypt
+  security:
+    policy: Basic256Sha256          # None | Basic256Sha256 | Aes128Sha256RsaOaep | Aes256Sha256RsaPss
+    mode: SignAndEncrypt            # None | Sign | SignAndEncrypt
+    cert_dir: certs                 # client cert is generated here; trust it on the PLC
+    application_uri: urn:plc-opcua-bridge:client
+
+  publishing_interval_ms: 500       # how often the server sends changes
+  sampling_interval_ms: 250         # how often the server samples each tag
+  reconnect_delay_s: 5
+
+# Subscribe to every variable below these nodes (struct members become their own tags).
+# Find node ids with:  plc-bridge browse -c config.yaml
+browse_roots:
+  - "ns=4;s=|var|CODESYS Control for Linux SL.Application.GVL_Bridge"
+
+# Optional: list single tags explicitly (and give them friendly names).
+# tags:
+#   - name: line1.speed
+#     node_id: "ns=4;s=|var|CODESYS Control for Linux SL.Application.PLC_PRG.rSpeed"
+
+console: false
+
+influx:
+  url: http://localhost:8086
+  token: ${INFLUX_TOKEN}
+  org: plant
+  bucket: plc
+  measurement: plc
+  batch_size: 500
+  flush_interval_s: 1
+  max_buffer: 100000                # points kept in RAM while InfluxDB is down

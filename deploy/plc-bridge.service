@@ -1,0 +1,37 @@
+# Runs the bridge on the IPC next to the CODESYS runtime.
+# Install: see README "Run as a service". Paths assume /opt/plc-opcua-bridge.
+[Unit]
+Description=PLC OPC UA to InfluxDB bridge
+Documentation=https://github.com/rshabsh29/plc-opcua-bridge
+After=network-online.target codesyscontrol.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=plcbridge
+Group=plcbridge
+WorkingDirectory=/opt/plc-opcua-bridge
+EnvironmentFile=-/opt/plc-opcua-bridge/.env
+ExecStart=/opt/plc-opcua-bridge/.venv/bin/plc-bridge run -c /opt/plc-opcua-bridge/config.yaml
+Restart=always
+RestartSec=5
+
+# Low priority so it never competes with the PLC's real-time tasks.
+Nice=10
+IOSchedulingClass=idle
+CPUSchedulingPolicy=other
+# Optional: keep it off the cores CODESYS uses, e.g. CPUAffinity=0
+MemoryMax=256M
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/plc-opcua-bridge/certs
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

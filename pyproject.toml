@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plc-opcua-bridge"
+version = "0.1.0"
+description = "Stream CODESYS / OPC UA PLC tags into InfluxDB and Grafana"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+keywords = ["opc-ua", "codesys", "plc", "iiot", "influxdb", "grafana", "industrial-automation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: System :: Monitoring",
+    "Intended Audience :: Manufacturing",
+]
+dependencies = [
+    "asyncua>=1.1.5",
+    "httpx>=0.24",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7",
+    # 0.21 is the last release for Python 3.8; newer pytest needs a newer plugin.
+    "pytest-asyncio>=0.21,<0.22; python_version < '3.9'",
+    "pytest-asyncio>=0.24; python_version >= '3.9'",
+    "ruff>=0.4",
+]
+
+[project.scripts]
+plc-bridge = "plc_bridge.cli:main"
+plc-bridge-sim = "plc_bridge.simulator:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore:.*Python 3.8.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py38"
+
+[tool.ruff.lint]
+# Explicit set so CI does not change with ruff's defaults. Typing stays 3.8-compatible.
+select = ["E", "F", "W", "I", "B", "ASYNC", "PLR0124"]
+# Tiny one-time file checks at startup (certificates); not worth a thread.
+ignore = ["ASYNC240"]

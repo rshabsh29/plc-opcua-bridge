@@ -1,0 +1,21 @@
+# Run against the bundled simulator:  plc-bridge-sim  &  plc-bridge run -c config.sim.yaml
+machine: simulator
+
+opcua:
+  endpoint: opc.tcp://localhost:4840
+  security:
+    policy: None
+    mode: None
+  publishing_interval_ms: 500
+
+browse_roots:
+  - "ns=4;s=|var|CODESYS Control for Linux SL.Application.GVL_Bridge"
+
+console: true
+
+# Uncomment after `docker compose up -d` to write into the bundled InfluxDB.
+# influx:
+#   url: http://localhost:8086
+#   token: ${INFLUX_TOKEN}
+#   org: plant
+#   bucket: plc
