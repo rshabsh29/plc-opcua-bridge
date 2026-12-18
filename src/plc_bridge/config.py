@@ -137,6 +137,9 @@ def parse_config(data: Dict[str, Any]) -> Config:
             max_buffer=int(i.get("max_buffer", 100_000)),
         )
 
+        if influx.batch_size < 1 or influx.max_buffer < 1 or not 0 < influx.flush_interval_s < float("inf"):
+            raise ConfigError("influx batch_size, max_buffer and flush_interval_s must be positive")
+
     return Config(
         opcua=opcua,
         machine=str(data.get("machine", "plc1")),

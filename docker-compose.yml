@@ -47,6 +47,7 @@ services:
     volumes:
       - ./config.yaml:/config/config.yaml:ro
       - ./certs:/app/certs
+      - bridge-state:/app/state
     depends_on:
       - influxdb
 
@@ -61,3 +62,4 @@ services:
 volumes:
   influx-data:
   grafana-data:
+  bridge-state:

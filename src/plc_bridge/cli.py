@@ -5,13 +5,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import signal
 import sys
+from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
 from .certs import ensure_client_certificate
 from .config import ConfigError, load_config
+from .diagnostics import Diagnostics
 from .influx import InfluxWriter
 from .opcua_client import OpcUaCollector, Sample, build_client, discover_variables, print_tree
 
@@ -28,23 +31,36 @@ async def _run(config_path: str) -> int:
         except NotImplementedError:  # Windows
             pass
 
-    writer = InfluxWriter(cfg.influx, cfg.machine) if cfg.influx else None
+    state = Path(os.environ.get("PLC_BRIDGE_STATE_DIR", "state"))
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    writer = InfluxWriter(cfg.influx, cfg.machine, path=state / "queue.sqlite3") if cfg.influx else None
+    health = Diagnostics(state / "health.json", writer)
 
     def on_sample(s: Sample) -> None:
+        health.observe(s)
         if cfg.console:
             flag = "" if s.good else "  [BAD]"
             print(f"{s.timestamp.isoformat(timespec='milliseconds')}  {s.tag:<40} {s.value!r}{flag}", flush=True)
         if writer:
             writer.add(s)
 
-    tasks = [asyncio.ensure_future(OpcUaCollector(cfg, on_sample).run(stop))]
+    collector = OpcUaCollector(cfg, on_sample)
+    tasks = [asyncio.create_task(collector.run(stop)), asyncio.create_task(health.run(collector, stop))]
     if writer:
         tasks.append(asyncio.ensure_future(writer.run(stop)))
         log.info("writing to InfluxDB %s bucket=%s", cfg.influx.url, cfg.influx.bucket)
     if not writer and not cfg.console:
         log.warning("no output configured: set 'console: true' or an 'influx' section")
 
-    await asyncio.gather(*tasks)
+    try:
+        await asyncio.gather(*tasks)
+    finally:
+        stop.set()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if writer:
+            await writer.close()
     if writer:
         log.info("stopped: %d points written, %d dropped", writer.written, writer.dropped)
     return 0

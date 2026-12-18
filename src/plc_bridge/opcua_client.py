@@ -139,6 +139,7 @@ class OpcUaCollector:
         self.cfg = cfg
         self.callback = callback
         self.connected = asyncio.Event()
+        self.subscribed = 0
 
     async def resolve_tags(self, client: Client) -> List[TagConfig]:
         tags = list(self.cfg.tags)
@@ -160,6 +161,7 @@ class OpcUaCollector:
                 log.warning("OPC UA session ended: %s: %s", type(exc).__name__, exc)
             finally:
                 self.connected.clear()
+                self.subscribed = 0
             if stop.is_set():
                 break
             log.info("reconnecting in %.1fs", self.cfg.opcua.reconnect_delay_s)
@@ -191,6 +193,7 @@ class OpcUaCollector:
             if ok == 0:
                 raise RuntimeError("all monitored items failed")
             log.info("subscribed to %d/%d tags", ok, len(tags))
+            self.subscribed = ok
             self.connected.set()
 
             while not stop.is_set():

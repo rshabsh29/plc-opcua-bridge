@@ -42,4 +42,4 @@ influx:
   measurement: plc
   batch_size: 500
   flush_interval_s: 1
-  max_buffer: 100000                # points kept in RAM while InfluxDB is down
+  max_buffer: 100000                # points kept in SQLite while InfluxDB is down

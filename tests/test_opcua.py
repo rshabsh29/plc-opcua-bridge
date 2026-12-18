@@ -113,3 +113,27 @@ async def test_reconnects_after_server_restart():
     await asyncio.wait_for(task, 10)
     stop_srv2.set()
     await srv_task2
+
+
+async def test_live_diagnostics_with_simulator(sim_endpoint, tmp_path):
+    import json
+
+    from plc_bridge.diagnostics import Diagnostics
+
+    path = tmp_path / "health.json"
+    health = Diagnostics(path, None)
+    collector = OpcUaCollector(cfg_for(sim_endpoint), health.observe)
+    stop = asyncio.Event()
+    task = asyncio.create_task(collector.run(stop))
+    try:
+        await asyncio.wait_for(collector.connected.wait(), 10)
+        await asyncio.sleep(1)
+        await health.tick(collector)
+        status = json.loads(path.read_text())
+        assert status["connected"] and status["subscribed"] == len(EXPECTED)
+        assert status["samples"] > 0 and status["last_sample"] is not None
+    finally:
+        stop.set()
+        await asyncio.wait_for(task, 10)
+    await health.tick(collector)
+    assert json.loads(path.read_text())["connected"] == 0

@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from collections import deque
-from typing import Deque, List, Optional
+import time
+from typing import Optional
 
 import httpx
 
 from .config import InfluxConfig
 from .opcua_client import Sample
+from .spool import Spool
 
 log = logging.getLogger(__name__)
 
@@ -47,13 +48,17 @@ def encode_line(measurement: str, machine: str, sample: Sample) -> Optional[str]
 
 
 class InfluxWriter:
-    def __init__(self, cfg: InfluxConfig, machine: str, client: Optional[httpx.AsyncClient] = None) -> None:
+    def __init__(
+        self, cfg: InfluxConfig, machine: str, client: Optional[httpx.AsyncClient] = None, *, path=":memory:"
+    ) -> None:
         self.cfg = cfg
         self.machine = machine
-        self._buf: Deque[str] = deque(maxlen=cfg.max_buffer)
+        self.queue = Spool(path, cfg, machine)
         self._client = client or httpx.AsyncClient(timeout=10.0)
         self._wake = asyncio.Event()
-        self.dropped = 0
+        self.failures = 0
+        self.last_write = None
+        self.rejected = 0
         self.written = 0
         self._skipped_types: set = set()
 
@@ -65,47 +70,69 @@ class InfluxWriter:
                 self._skipped_types.add(t)
                 log.warning("skipping values of type %s (tag %s)", t, sample.tag)
             return
-        if len(self._buf) == self._buf.maxlen:
-            self.dropped += 1  # deque drops the oldest line
-        self._buf.append(line)
-        if len(self._buf) >= self.cfg.batch_size:
+        self.queue.append(line)
+        if self.queue.size >= self.cfg.batch_size:
             self._wake.set()
 
-    async def flush(self) -> bool:
-        if not self._buf:
-            return True
-        batch: List[str] = [self._buf.popleft() for _ in range(min(self.cfg.batch_size, len(self._buf)))]
+    @property
+    def dropped(self):
+        return self.queue.dropped + self.rejected
+
+    async def post(self, lines):
         try:
             r = await self._client.post(
                 f"{self.cfg.url.rstrip('/')}/api/v2/write",
                 params={"org": self.cfg.org, "bucket": self.cfg.bucket, "precision": "ns"},
                 headers={"Authorization": f"Token {self.cfg.token}", "Content-Type": "text/plain; charset=utf-8"},
-                content="\n".join(batch).encode(),
+                content="\n".join(lines).encode(),
             )
             if r.status_code == 204:
-                self.written += len(batch)
-                return True
-            if 400 <= r.status_code < 500 and r.status_code != 429:
-                # Bad data or auth: retrying the same lines will not help.
-                log.error("influx rejected %d lines: %s %s", len(batch), r.status_code, r.text[:300])
-                return False
-            log.warning("influx write failed (%s), will retry", r.status_code)
+                self.last_write = time.time()
+            else:
+                log.warning("InfluxDB returned HTTP %d", r.status_code)
+                self.failures += 1
+            return r.status_code
         except httpx.HTTPError as exc:
-            log.warning("influx unreachable (%s), buffering %d lines", exc, len(self._buf) + len(batch))
-        self._buf.extendleft(reversed(batch))  # put back for retry
+            self.failures += 1
+            log.warning("InfluxDB unreachable (%s)", exc)
+            return None
+
+    async def flush(self) -> bool:
+        batch = self.queue.peek(self.cfg.batch_size)
+        if not batch:
+            return True
+        status = await self.post([line for _, line in batch])
+        if status == 204:
+            self.queue.acknowledge(batch[-1][0])
+            self.written += len(batch)
+            return True
+        if status in (400, 422):
+            self.rejected += self.queue.acknowledge(batch[-1][0])
+            log.error("discarding rejected batch of %d points", len(batch))
         return False
 
     async def run(self, stop: asyncio.Event) -> None:
-        backoff = self.cfg.flush_interval_s
+        delay = self.cfg.flush_interval_s
+        retry = False
         while not stop.is_set():
             self._wake.clear()
-            try:
-                await asyncio.wait_for(self._wake.wait(), timeout=backoff)
-            except asyncio.TimeoutError:
-                pass
-            ok = await self.flush()
-            while ok and len(self._buf) >= self.cfg.batch_size:
-                ok = await self.flush()
-            backoff = self.cfg.flush_interval_s if ok else min(backoff * 2, 30.0)
-        await self.flush()  # best effort on shutdown
+            if retry or self.queue.size < self.cfg.batch_size:
+                waits = [asyncio.create_task(stop.wait())]
+                if not retry:
+                    waits.append(asyncio.create_task(self._wake.wait()))
+                try:
+                    await asyncio.wait(waits, timeout=delay, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    for task in waits:
+                        task.cancel()
+                    await asyncio.gather(*waits, return_exceptions=True)
+            if stop.is_set():
+                break
+            retry = not await self.flush()
+            delay = min(delay * 2, 30.0) if retry else self.cfg.flush_interval_s
+
+        await self.flush()
+
+    async def close(self):
+        self.queue.close()
         await self._client.aclose()

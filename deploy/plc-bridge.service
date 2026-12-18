@@ -11,6 +11,8 @@ Type=simple
 User=plcbridge
 Group=plcbridge
 WorkingDirectory=/opt/plc-opcua-bridge
+StateDirectory=plc-bridge
+Environment=PLC_BRIDGE_STATE_DIR=/var/lib/plc-bridge
 EnvironmentFile=-/opt/plc-opcua-bridge/.env
 ExecStart=/opt/plc-opcua-bridge/.venv/bin/plc-bridge run -c /opt/plc-opcua-bridge/config.yaml
 Restart=always

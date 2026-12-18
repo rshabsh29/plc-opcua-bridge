@@ -8,7 +8,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -54,6 +54,261 @@
   },
   "panels": [
     {
+      "id": 10,
+      "type": "stat",
+      "title": "OPC UA session",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-plc"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-plc"
+          },
+          "query": "from(bucket: \"plc\")\n  |> range(start: -20s)\n  |> filter(fn: (r) => r._measurement == \"bridge_health\" and r.machine == \"${machine}\" and r._field == \"connected\")\n  |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No heartbeat",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Disconnected",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Connected",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Subscribed tags",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-plc"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-plc"
+          },
+          "query": "from(bucket: \"plc\")\n  |> range(start: -20s)\n  |> filter(fn: (r) => r._measurement == \"bridge_health\" and r.machine == \"${machine}\" and r._field == \"subscribed\")\n  |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No heartbeat"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Pending points",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-plc"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-plc"
+          },
+          "query": "from(bucket: \"plc\")\n  |> range(start: -20s)\n  |> filter(fn: (r) => r._measurement == \"bridge_health\" and r.machine == \"${machine}\" and r._field == \"queued\")\n  |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No heartbeat"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Dropped points",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-plc"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-plc"
+          },
+          "query": "from(bucket: \"plc\")\n  |> range(start: -20s)\n  |> filter(fn: (r) => r._measurement == \"bridge_health\" and r.machine == \"${machine}\" and r._field == \"dropped\")\n  |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No heartbeat"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Write failures",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-plc"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-plc"
+          },
+          "query": "from(bucket: \"plc\")\n  |> range(start: -20s)\n  |> filter(fn: (r) => r._measurement == \"bridge_health\" and r.machine == \"${machine}\" and r._field == \"write_failures\")\n  |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No heartbeat"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Bad quality samples",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-plc"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-plc"
+          },
+          "query": "from(bucket: \"plc\")\n  |> range(start: -20s)\n  |> filter(fn: (r) => r._measurement == \"bridge_health\" and r.machine == \"${machine}\" and r._field == \"bad_quality\")\n  |> last()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No heartbeat"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "colorMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
       "id": 1,
       "type": "table",
       "title": "Latest values",
@@ -65,7 +320,7 @@
         "h": 10,
         "w": 8,
         "x": 0,
-        "y": 0
+        "y": 4
       },
       "targets": [
         {
@@ -98,7 +353,7 @@
         "h": 10,
         "w": 16,
         "x": 8,
-        "y": 0
+        "y": 4
       },
       "targets": [
         {
@@ -150,7 +405,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 10
+        "y": 14
       },
       "targets": [
         {
@@ -180,7 +435,7 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "Points / min (data flow health)",
+      "title": "Tag updates / min",
       "datasource": {
         "type": "influxdb",
         "uid": "influxdb-plc"
@@ -189,7 +444,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 16
+        "y": 20
       },
       "targets": [
         {
@@ -222,7 +477,7 @@
       },
       "options": {
         "graphMode": "area",
-        "colorMode": "value",
+        "colorMode": "none",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"

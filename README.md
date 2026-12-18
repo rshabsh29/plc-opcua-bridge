@@ -21,10 +21,10 @@ flowchart LR
 - **Secure by default.** Supports OPC UA `Sign` / `SignAndEncrypt` (Basic256Sha256, Aes128/256), creates the client certificate itself, and supports user login.
 - **Subscriptions instead of polling.** The PLC sends only changed values, so the runtime does very little extra work.
 - **Automatic tag discovery.** Point it at a GVL and every variable, including struct members, becomes a tag. No hand-written node lists.
-- **Survives restarts.** It reconnects when the PLC reboots or the runtime restarts, and keeps up to 100k points in RAM while InfluxDB is down.
+- **Survives restarts.** It reconnects when the PLC reboots or the runtime restarts, and queues up to 100,000 points in SQLite by default, including across bridge restarts.
 - **Doesn't disturb the PLC.** The systemd unit runs it at low CPU and IO priority, with a memory limit and sandboxing.
 - **CODESYS simulator included.** Copies the CODESYS address space, so you can develop, test and demo without hardware.
-- **Ready-made Grafana dashboard.** Latest values, trends, state timeline, and a data-flow health check.
+- **Ready-made Grafana dashboard.** Latest values, trends, state timeline, and live bridge diagnostics.
 - **Tested.** Real end-to-end tests against the simulator, including the encrypted connection and PLC restarts.
 
 ## Quick start (no PLC needed)
@@ -119,6 +119,51 @@ See [`config.example.yaml`](config.example.yaml); every key is documented there.
 | `influx` | InfluxDB v2 URL, token, org, bucket, batching |
 | `console` | Print every change to stdout |
 
+## v1.1 monitoring and outage recovery
+
+Run the bridge as usual. In a second terminal, follow the local snapshot even when
+InfluxDB is unavailable or the simulator is running in console-only mode.
+
+```bash
+watch -n 2 cat state/health.json
+```
+
+The snapshot refreshes every five seconds. Check the age of `heartbeat` before
+trusting a saved snapshot. A stopped process leaves its last file behind.
+Times are Unix seconds. `last_sample` records local receipt time and `last_write`
+records the latest successful InfluxDB request, including heartbeats. Counters
+reset at startup. `bad_quality` counts samples with a non-good OPC UA status.
+
+With InfluxDB enabled, the bridge also writes a separate `bridge_health`
+measurement tagged by machine. Heartbeats bypass the sample queue so a backlog
+cannot replay old health reports. The top row of **PLC overview** uses the last
+20 seconds regardless of the trend time range. A connected session with zero
+tag updates can be normal. Missing heartbeats indicate a gap anywhere between
+the bridge and Grafana. Check local status for the session, queue depth, write
+failures and uptime. The bundled dashboard assumes bucket `plc`.
+
+### Storage and limits
+
+Use one private, writable directory per running instance. Set
+`PLC_BRIDGE_STATE_DIR` to override the default `./state`. The systemd unit uses
+`/var/lib/plc-bridge` and Compose mounts the named volume `bridge-state` at
+`/app/state`. Update the unit or recreate the container when upgrading.
+The SQLite files contain plaintext sample values. Keep the volume across upgrades.
+
+The bridge commits each encoded sample to `queue.sqlite3` before sending it.
+After a restart it resumes in insertion order with original timestamps. A crash
+after delivery but before acknowledgement can replay points. SQLite uses WAL
+with NORMAL synchronization, so sudden power loss can lose recent commits.
+Pending data prevents switching machines, URLs, organizations, buckets or
+measurements in the same directory. Drain the queue first or use a new directory.
+
+- `influx.max_buffer` limits pending points. Overflow and lowering the limit
+  evict the oldest entries. Size it for peak updates per second times outage seconds.
+- HTTP 400 and 422 discard the rejected batch and count it as dropped.
+  Other failures retain the batch for retry. Check credentials on 401 or 403.
+- `dropped` counts queue evictions and rejected entries. An evicted point
+  may still arrive if its request was already in flight.
+
 ## Data model in InfluxDB
 
 ```
@@ -141,7 +186,9 @@ ruff check .
 ```
 src/plc_bridge/
   opcua_client.py   connect, security, discovery, subscription, reconnect
-  influx.py         line protocol encoding, batching, retry buffer
+  influx.py         line protocol encoding, batching and retries
+  spool.py          persistent SQLite queue
+  diagnostics.py    local status and InfluxDB heartbeat
   simulator.py      CODESYS-style OPC UA server with a tank process
   config.py         YAML + env var config, validation
   cli.py            run / browse / gen-cert
